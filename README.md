@@ -33,7 +33,7 @@ Secrets panel.
 - **Training:** 25 epochs, AdamW with a one-cycle learning rate (peak 1e-3), batch size 64, cross-entropy
   with label smoothing 0.1, and mixed precision on GPU. The weights from the best validation epoch are kept.
 - **Class-weighted loss (third notebook only):** each class's loss is weighted by
-  `n_train / (22 × n_class)` (sklearn's `balanced` weights), so rare classes such as Paired_Doves (~20 training
+  `n_train / (22 Ã— n_class)` (sklearn's `balanced` weights), so rare classes such as Paired_Doves (~20 training
   glitches) count as much in total as Blip (~1,300). Label smoothing 0.1 is kept.
 
 ## Results
@@ -105,13 +105,13 @@ Wandering_Line), which are also the rarest.
 
 | | Baseline | Class-weighted |
 | --- | --- | --- |
-| Test accuracy | 97.80% | – |
-| Test macro-F1 | 0.9437 | – |
-| Best validation accuracy | 98.17% | – |
-| Best epoch (of 25) | 22 | – |
-| Paired_Doves F1 | 0.667 | – |
-| None_of_the_Above F1 | 0.783 | – |
-| Wandering_Line F1 | 0.833 | – |
+| Test accuracy | 97.80% | â€“ |
+| Test macro-F1 | 0.9437 | â€“ |
+| Best validation accuracy | 98.17% | â€“ |
+| Best epoch (of 25) | 22 | â€“ |
+| Paired_Doves F1 | 0.667 | â€“ |
+| None_of_the_Above F1 | 0.783 | â€“ |
+| Wandering_Line F1 | 0.833 | â€“ |
 
 ## Trained model
 
