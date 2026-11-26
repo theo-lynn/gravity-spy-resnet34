@@ -1,12 +1,13 @@
 # Gravity Spy glitch classifier (ResNet-34)
 
 Classifies LIGO glitch spectrograms into 22 classes by fine-tuning an ImageNet-pretrained ResNet-34.
-There are two Colab notebooks, which differ only in how training starts:
+There are three Colab notebooks, which differ only in how training starts or in the loss:
 
 | Notebook | Training |
 | --- | --- |
 | [`gravity_spy_resnet34_baseline.ipynb`](gravity_spy_resnet34_baseline.ipynb) | All layers train for 25 epochs |
 | [`gravity_spy_resnet34_warmup.ipynb`](gravity_spy_resnet34_warmup.ipynb) | 2 epochs training only `layer4` and the output layer, then all layers for 23 epochs |
+| [`gravity_spy_resnet34_class_weighted.ipynb`](gravity_spy_resnet34_class_weighted.ipynb) | Same as the baseline (the best run so far), but with a class-weighted loss |
 
 ## Run it
 
@@ -31,6 +32,9 @@ Secrets panel.
   means.
 - **Training:** 25 epochs, AdamW with a one-cycle learning rate (peak 1e-3), batch size 64, cross-entropy
   with label smoothing 0.1, and mixed precision on GPU. The weights from the best validation epoch are kept.
+- **Class-weighted loss (third notebook only):** each class's loss is weighted by
+  `n_train / (22 × n_class)` (sklearn's `balanced` weights), so rare classes such as Paired_Doves (~20 training
+  glitches) count as much in total as Blip (~1,300). Label smoothing 0.1 is kept.
 
 ## Results
 
@@ -91,8 +95,27 @@ The baseline's 7 per-class wins are mostly small, and the warm-up's biggest win 
 The weakest classes are the same in both runs: Paired_Doves, None_of_the_Above and Wandering_Line. They have
 very few test samples, so their scores are noisy.
 
+## Class-weighted loss
+
+`gravity_spy_resnet34_class_weighted.ipynb` takes the baseline, the best of the two runs above, and adds
+class weights to the loss. The aim is to lift the weakest classes (Paired_Doves, None_of_the_Above and
+Wandering_Line), which are also the rarest.
+
+**Results: not run yet.** Run the notebook on a Colab T4 and fill in this table and the per-class F1s.
+
+| | Baseline | Class-weighted |
+| --- | --- | --- |
+| Test accuracy | 97.80% | – |
+| Test macro-F1 | 0.9437 | – |
+| Best validation accuracy | 98.17% | – |
+| Best epoch (of 25) | 22 | – |
+| Paired_Doves F1 | 0.667 | – |
+| None_of_the_Above F1 | 0.783 | – |
+| Wandering_Line F1 | 0.833 | – |
+
 ## Trained model
 
 The warm-up model weights (`resnet34_gravityspy_warmup.pt`, 85 MB) are kept locally in `models/`, not in this
 repo. Loading them and re-scoring the test set reproduced the 97.63% result. The baseline weights were not kept,
-so rerun the baseline notebook to recreate them.
+so rerun the baseline notebook to recreate them. The class-weighted notebook saves its weights as
+`resnet34_gravityspy_class_weighted.pt`.
