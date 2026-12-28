@@ -1,8 +1,7 @@
-"""One training run. `Config()` with no arguments reproduces the baseline notebook's recipe.
+"""One training run. `Config()` is the baseline notebook's recipe, without blank training images.
 
 Images live on the GPU as uint8 and are augmented there in batches, so the 2-core Colab CPU is not a
-bottleneck. Every run saves its validation and test logits, so ensembles, test-time augmentation and
-post-hoc logit adjustment can be studied afterwards without retraining.
+bottleneck. Every run saves its predictions, so averages over seeds need no retraining.
 """
 import json
 import os
@@ -19,24 +18,21 @@ from sklearn.metrics import f1_score
 MEAN, STD = 0.449, 0.226  # ImageNet statistics averaged over RGB
 MAX_SHIFT = 0.1           # time-shift augmentation, fraction of the image width
 WINDOW_SECONDS = (0.5, 1.0, 2.0, 4.0)
-TTA_SHIFTS = (-0.05, 0.0, 0.05)
 RARE_MAX_TRAIN = 60       # a class is "rare" if it has fewer training glitches than this
 
 
 @dataclass(frozen=True)
 class Config:
     name: str = "baseline"
+    drop_blank: bool = True      # leave out training glitches whose pictures are blank
     # class imbalance
-    weights: str = "none"        # loss weights: none | sqrt | balanced | effective
+    weights: str = "none"        # loss weights: none | sqrt | balanced
     sampler: str = "none"        # oversampling: none | sqrt | balanced
-    drw_epoch: int = 0           # >0: apply `weights` only from this epoch on (deferred re-weighting)
-    focal_gamma: float = 0.0
-    logit_adjust: float = 0.0    # tau of the logit-adjusted loss (Menon et al. 2021)
+    focal_gamma: float = 0.0     # >0: focal loss, which down-weights examples the model already gets right
     # general accuracy
     shift: str = "pixel"         # pixel: same pixel shift in all 4 windows | physical: same shift in seconds
     spec_mask: float = 0.0       # max width of one time and one frequency mask, as a fraction
     mixup: float = 0.0           # Beta(a, a) parameter
-    ema: float = 0.0             # decay of the weight average
     arch: str = "resnet34"
     # recipe shared by every run
     epochs: int = 25
@@ -49,22 +45,10 @@ class Config:
 
 def build_model(cfg, n_classes, in_chans=4):
     m = torchvision.models.get_model(cfg.arch, weights="DEFAULT" if cfg.pretrained else None)
-    if hasattr(m, "conv1"):                      # ResNets
-        parent, key, old = m, "conv1", m.conv1
-        m.fc = nn.Linear(m.fc.in_features, n_classes)
-    else:                                        # ConvNeXt
-        parent, key, old = m.features[0], 0, m.features[0][0]
-        m.classifier[-1] = nn.Linear(m.classifier[-1].in_features, n_classes)
-    new = nn.Conv2d(in_chans, old.out_channels, old.kernel_size, old.stride, old.padding,
-                    bias=old.bias is not None)
-    with torch.no_grad():                        # averaged RGB filters, rescaled to keep activation size
-        new.weight.copy_(old.weight.mean(1, keepdim=True).repeat(1, in_chans, 1, 1) * 3 / in_chans)
-        if old.bias is not None:
-            new.bias.copy_(old.bias)
-    if key == 0:
-        parent[0] = new
-    else:
-        setattr(parent, key, new)
+    rgb = m.conv1.weight.data
+    m.conv1 = nn.Conv2d(in_chans, 64, 7, 2, 3, bias=False)  # averaged RGB filters, rescaled for 4 channels
+    m.conv1.weight.data = rgb.mean(1, keepdim=True).repeat(1, in_chans, 1, 1) * 3 / in_chans
+    m.fc = nn.Linear(m.fc.in_features, n_classes)
     return m
 
 
@@ -77,8 +61,6 @@ def class_scheme(counts, scheme):
         w = 1 / counts
     elif scheme == "sqrt":
         w = 1 / np.sqrt(counts)
-    elif scheme == "effective":                  # effective number of samples (Cui et al. 2019)
-        w = (1 - 0.999) / (1 - 0.999 ** counts)
     else:
         raise ValueError(f"unknown class scheme {scheme!r}")
     return torch.tensor(w * counts.sum() / (w * counts).sum(), dtype=torch.float32)
@@ -119,11 +101,9 @@ def prep(x):
     return x.contiguous(memory_format=torch.channels_last)
 
 
-def make_loss(cfg, weight, log_prior):
+def make_loss(cfg, weight):
     def loss_fn(logits, y):
         logits = logits.float()
-        if cfg.logit_adjust:
-            logits = logits + cfg.logit_adjust * log_prior
         if not cfg.focal_gamma:
             return F.cross_entropy(logits, y, weight=weight, label_smoothing=cfg.label_smoothing)
         ce = F.cross_entropy(logits, y, weight=weight, label_smoothing=cfg.label_smoothing, reduction="none")
@@ -133,19 +113,14 @@ def make_loss(cfg, weight, log_prior):
 
 
 @torch.no_grad()
-def predict(model, X, device, shifts=(0.0,), batch=256):
-    """Mean log-probabilities over time shifts, as a (N, classes) float32 array."""
+def predict(model, X, device, batch=256):
+    """Log-probabilities as a (N, classes) float32 array."""
     model.eval()
     out = []
     for i in range(0, len(X), batch):
-        x = X[i:i + batch].to(device)
-        total = 0
-        for s in shifts:
-            dx = torch.full((len(x),), round(s * x.shape[-1]), device=device)
-            with torch.autocast(device, dtype=torch.float16, enabled=device == "cuda"):
-                logits = model(prep(shift_images(x, dx) if s else x))
-            total = total + logits.float().log_softmax(1)
-        out.append((total / len(shifts)).cpu())
+        with torch.autocast(device, dtype=torch.float16, enabled=device == "cuda"):
+            logits = model(prep(X[i:i + batch].to(device)))
+        out.append(logits.float().log_softmax(1).cpu())
     return torch.cat(out).numpy()
 
 
@@ -161,8 +136,9 @@ def metrics(logp, y, train_counts):
 def train_run(cfg, seed, train, evals, out_dir, select="best", save_weights=False, device=None, log=print):
     """Train once and save metrics (.json) and predictions (.npz) to out_dir. Skips finished runs.
 
-    train: (X, y). evals: {name: (X, y)}.
-    select="best" keeps the epoch with the best accuracy on evals["val"], as the notebooks do.
+    train: (X, y). evals: {name: (X, y, clean mask)}; scores are saved for all glitches (`name`) and for
+    the clean ones (`name_clean`).
+    select="best" keeps the epoch with the best clean accuracy on evals["val"].
     select="last" keeps the final epoch, for cross-validation, where no split is free to choose with.
     """
     run = f"{cfg.name}_s{seed}"
@@ -177,20 +153,14 @@ def train_run(cfg, seed, train, evals, out_dir, select="best", save_weights=Fals
     torch.manual_seed(seed)
 
     X, y = torch.as_tensor(train[0]).to(device), torch.as_tensor(train[1]).long().to(device)
-    evals = {k: (torch.as_tensor(v[0]).to(device), np.asarray(v[1])) for k, v in evals.items()}
+    evals = {k: (torch.as_tensor(v[0]).to(device), np.asarray(v[1]), np.asarray(v[2])) for k, v in evals.items()}
     n_classes = int(max(int(y.max()), *(v[1].max() for v in evals.values()))) + 1
     counts = np.bincount(np.asarray(train[1]), minlength=n_classes)
     if (counts == 0).any():
         raise ValueError("a class has no training samples")
-    log_prior = torch.tensor(np.log(counts / counts.sum()), dtype=torch.float32, device=device)
-    weight = class_scheme(counts, cfg.weights).to(device)
-    flat = torch.ones_like(weight)
+    loss_fn = make_loss(cfg, class_scheme(counts, cfg.weights).to(device))
 
     model = build_model(cfg, n_classes).to(device).to(memory_format=torch.channels_last)
-    ema = None
-    if cfg.ema:
-        ema = torch.optim.swa_utils.AveragedModel(
-            model, multi_avg_fn=torch.optim.swa_utils.get_ema_multi_avg_fn(cfg.ema), use_buffers=True)
     steps = len(y) // cfg.batch
     if steps == 0:
         raise ValueError("fewer training samples than one batch")
@@ -203,7 +173,6 @@ def train_run(cfg, seed, train, evals, out_dir, select="best", save_weights=Fals
     history, best, best_state, t0 = [], None, None, time.time()
     for epoch in range(cfg.epochs):
         model.train()
-        loss_fn = make_loss(cfg, weight if epoch >= cfg.drw_epoch else flat, log_prior)
         order = (torch.randperm(len(y), device=device) if sample_w is None
                  else torch.multinomial(sample_w, len(y), replacement=True))
         total = torch.zeros((), device=device)
@@ -224,28 +193,28 @@ def train_run(cfg, seed, train, evals, out_dir, select="best", save_weights=Fals
             scaler.step(opt)
             scaler.update()
             sched.step()
-            if ema:
-                ema.update_parameters(model)
             total += loss.detach()
-        final = ema.module if ema else model
         row = {"loss": total.item() / steps}
         if "val" in evals:
-            m = metrics(predict(final, evals["val"][0], device), evals["val"][1], counts)
+            Xv, yv, clean = evals["val"]
+            m = metrics(predict(model, Xv[torch.as_tensor(clean)], device), yv[clean], counts)
             row.update(val_acc=m["acc"], val_macro_f1=m["macro_f1"])
         history.append(row)
         if select == "last" or best is None or row["val_acc"] > best["val_acc"]:
             best = {"epoch": epoch + 1, **row}
-            best_state = {k: v.detach().clone() for k, v in final.state_dict().items()}
+            best_state = {k: v.detach().clone() for k, v in model.state_dict().items()}
         log(f"{run} epoch {epoch + 1:2d}/{cfg.epochs} " + " ".join(f"{k} {v:.4f}" for k, v in row.items()))
 
     model.load_state_dict(best_state)
     result = {"config": asdict(cfg), "seed": seed, "select": select, "best_epoch": best["epoch"],
               "seconds": round(time.time() - t0, 1), "train_counts": counts.tolist(), "history": history}
     arrays = {}
-    for k, (Xe, ye) in evals.items():
-        logp, tta = predict(model, Xe, device), predict(model, Xe, device, TTA_SHIFTS)
-        result[k], result[f"{k}_tta"] = metrics(logp, ye, counts), metrics(tta, ye, counts)
-        arrays.update({f"{k}_logp": logp.astype(np.float16), f"{k}_tta_logp": tta.astype(np.float16), f"{k}_y": ye})
+    for k, (Xe, ye, clean) in evals.items():
+        logp = predict(model, Xe, device)
+        result[k] = metrics(logp, ye, counts)
+        result[f"{k}_clean"] = metrics(logp[clean], ye[clean], counts)
+        arrays.update({f"{k}_logp": logp.astype(np.float16), f"{k}_y": ye,
+                       f"{k}_clean": clean})
     np.savez_compressed(os.path.join(out_dir, f"{run}.npz"), **arrays)
     if save_weights:
         torch.save({k: v.half() if v.is_floating_point() else v for k, v in best_state.items()},
