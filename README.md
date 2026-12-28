@@ -113,6 +113,32 @@ Wandering_Line), which are also the rarest.
 | None_of_the_Above F1 | 0.783 | – |
 | Wandering_Line F1 | 0.833 | – |
 
+## Imbalance and accuracy experiments
+
+[`gravity_spy_experiments.ipynb`](gravity_spy_experiments.ipynb) runs the suite in [`gravityspy/`](gravityspy) on a
+Colab GPU. Every method uses the baseline recipe with one change, and 3 seeds, because the runs above showed that
+single-seed differences of a couple of images mean nothing.
+
+| Question | Methods |
+| --- | --- |
+| Does re-weighting the loss help rare classes? | `weight_sqrt`, `weight_effective`, `weight_balanced`, `weight_deferred` |
+| Does oversampling them work better? | `oversample_sqrt`, `oversample_balanced` |
+| Do imbalance-aware losses? | `focal`, `logit_adjust` |
+| What else improves accuracy? | `physical_shift`, `spec_mask`, `mixup`, `ema` |
+| How much is the backbone worth? | `convnext_tiny` |
+
+`physical_shift` fixes a flaw in the original augmentation: the four channels cover 0.5, 1, 2 and 4 seconds, so
+shifting them all by the same number of pixels moves the glitch by a different time in each. It shifts them by the
+same number of seconds instead.
+
+The best imbalance method and every accuracy trick that helps are combined into `final`, using validation scores
+only. Baseline and `final` are then compared by 5-fold cross-validation over all 7,967 glitches, because the test
+set has only 4 Paired_Doves and 7 Wandering_Line.
+
+**Results: not run yet.**
+
+Run the tests with `python -m pytest`; they need no GPU or download.
+
 ## Trained model
 
 The warm-up model weights (`resnet34_gravityspy_warmup.pt`, 85 MB) are kept locally in `models/`, not in this
