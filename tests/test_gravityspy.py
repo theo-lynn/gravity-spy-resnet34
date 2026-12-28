@@ -150,6 +150,12 @@ def test_final_choice_uses_validation_only():
         E.choose_final(scores)
 
 
+def test_metrics_skip_absent_classes():
+    logp = np.log(np.full((4, 3), 0.1) + 0.7 * np.eye(3)[[0, 0, 1, 1]])
+    m = T.metrics(logp, np.array([0, 0, 1, 1]), [100, 10, 5])
+    assert m["macro_f1"] == m["rare_f1"] == m["acc"] == 1 and m["per_class_f1"] == [1, 1, None]
+
+
 def test_bootstrap_f1_matches_sklearn():
     from sklearn.metrics import confusion_matrix, f1_score
     rng = np.random.default_rng(0)

@@ -125,12 +125,14 @@ def predict(model, X, device, batch=256):
 
 
 def metrics(logp, y, train_counts):
+    """Accuracy and F1. Classes with no example in y are left out of the averages (F1 is None)."""
     pred, labels = logp.argmax(1), np.arange(len(train_counts))
     f1 = f1_score(y, pred, average=None, labels=labels, zero_division=0)
-    rare = np.asarray(train_counts) < RARE_MAX_TRAIN
-    return {"acc": float((pred == y).mean()), "macro_f1": float(f1.mean()),
+    present = np.bincount(y, minlength=len(labels)) > 0
+    rare = present & (np.asarray(train_counts) < RARE_MAX_TRAIN)
+    return {"acc": float((pred == y).mean()), "macro_f1": float(f1[present].mean()),
             "rare_f1": float(f1[rare].mean()) if rare.any() else float("nan"),
-            "n_correct": int((pred == y).sum()), "per_class_f1": [float(v) for v in f1]}
+            "n_correct": int((pred == y).sum()), "per_class_f1": [float(v) if p else None for v, p in zip(f1, present)]}
 
 
 def train_run(cfg, seed, train, evals, out_dir, select="best", save_weights=False, device=None, log=print):

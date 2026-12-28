@@ -186,7 +186,8 @@ def main():
             f"deviation over seeds. Rare classes have fewer than {RARE_MAX_TRAIN} training glitches.", "",
             "Scores use *clean* glitches unless marked all-test: not blank, and at least 4 s away from any glitch "
             "in an earlier split. `original` is the notebooks' recipe; every other method also drops blank "
-            "training images.", "",
+            "training images. The clean test set has no Paired_Doves and only 2 Helix, so judge rare classes by the "
+            "cross-validation.", "",
             md_table(["Split", "Glitches", "Blank", "Overlap an earlier split", "Clean"],
                      [[s, d["glitches"], d["blank"], d["overlap_earlier_split"], d["clean"]]
                       for s, d in info["splits"].items()]), "",

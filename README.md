@@ -118,7 +118,8 @@ Wandering_Line), which are also the rarest.
 Checking the files against the metadata CSV turned up two problems that affect the scores above:
 
 - **106 of the 7,967 glitches are blank images** (74 train, 16 validation, 16 test), mostly Extremely_Loud. Two of the
-  four Paired_Doves in the test set are blank, which explains why both runs above scored exactly 0.667 on that class.
+  four Paired_Doves in the test set are blank, which probably explains why both runs above scored exactly 0.667 on that
+  class (finding the other two and nothing else gives 0.667).
 - **106 of the 1,179 distinct test glitches happened within 4 seconds of a training glitch** on the same detector, so
   their 4-second spectrograms partly show the same moment. This can make test scores look better than they are.
 
@@ -144,7 +145,7 @@ same number of seconds instead.
 
 The best imbalance method and every accuracy trick that helps are combined into `final`, using validation scores
 only. Baseline and `final` are then compared by 5-fold cross-validation over every usable glitch, because the test
-set has only 4 Paired_Doves and 7 Wandering_Line.
+set has only 7 Wandering_Line and, once blank and overlapping images are removed, no Paired_Doves at all.
 
 **Results: not run yet.**
 
