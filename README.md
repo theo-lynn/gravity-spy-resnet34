@@ -101,17 +101,17 @@ very few test samples, so their scores are noisy.
 class weights to the loss. The aim is to lift the weakest classes (Paired_Doves, None_of_the_Above and
 Wandering_Line), which are also the rarest.
 
-**Results: not run yet.** Run the notebook on a Colab T4 and fill in this table and the per-class F1s.
+**Result: full class weighting did not help.** It was tested as `weight_balanced` in the
+[experiments below](#imbalance-and-accuracy-experiments), not by running this notebook. The loss weights are the same,
+but blank training images were removed from both columns. Mean of 3 runs on all 1,180 test glitches:
 
 | | Baseline | Class-weighted |
 | --- | --- | --- |
-| Test accuracy | 97.80% | – |
-| Test macro-F1 | 0.9437 | – |
-| Best validation accuracy | 98.17% | – |
-| Best epoch (of 25) | 22 | – |
-| Paired_Doves F1 | 0.667 | – |
-| None_of_the_Above F1 | 0.783 | – |
-| Wandering_Line F1 | 0.833 | – |
+| Test accuracy | **97.63%** | 97.34% |
+| Test macro-F1 | **0.942** | 0.935 |
+| Paired_Doves F1 (4 test glitches) | **0.635** | 0.505 |
+| None_of_the_Above F1 (11) | **0.831** | 0.764 |
+| Wandering_Line F1 (7) | 0.798 | **0.893** |
 
 ## Data problems found
 
@@ -147,7 +147,49 @@ The best imbalance method and every accuracy trick that helps are combined into 
 only. Baseline and `final` are then compared by 5-fold cross-validation over every usable glitch, because the test
 set has only 7 Wandering_Line and, once blank and overlapping images are removed, no Paired_Doves at all.
 
-**Results: not run yet.**
+### Findings
+
+The full tables are in [`results/summary.md`](results/summary.md). Mean ± standard deviation of 3 seeds, on clean
+glitches:
+
+| Method | Validation macro-F1 | Test macro-F1 | Test accuracy |
+| --- | --- | --- | --- |
+| `original` (blank images kept) | 0.955 ± 0.009 | 0.949 ± 0.009 | 97.4% |
+| `baseline` (blank images dropped) | 0.944 ± 0.004 | 0.954 ± 0.002 | 97.7% |
+| `weight_sqrt` | 0.947 ± 0.001 | 0.957 ± 0.005 | 97.8% |
+| `weight_balanced` | 0.948 ± 0.004 | 0.952 ± 0.004 | 97.5% |
+| `oversample_sqrt` | **0.961** ± 0.014 | 0.957 ± 0.008 | 97.8% |
+| `oversample_balanced` | 0.953 ± 0.010 | 0.954 ± 0.006 | 97.8% |
+| `focal` | 0.956 ± 0.007 | **0.962** ± 0.009 | 97.8% |
+| `physical_shift` | 0.948 ± 0.003 | 0.957 ± 0.007 | 97.9% |
+| `spec_mask` | 0.951 ± 0.009 | 0.952 ± 0.023 | 97.7% |
+| `mixup` | 0.956 ± 0.008 | 0.952 ± 0.002 | 97.4% |
+
+![Test macro-F1 of each method, one dot per seed](results/figures/screen.png)
+
+**No single change clearly beats the baseline.** The methods are 0.01 to 0.02 apart, and repeat runs of one method
+often differ by about 0.01.
+
+`final` combines `oversample_sqrt`, `physical_shift`, `spec_mask` and `mixup`. It looked better on the test set
+(98.1% against 97.7% accuracy, macro-F1 0.961 against 0.954), but **cross-validation did not confirm it**:
+
+| Cross-validation, 6,299 glitches | Baseline | Final |
+| --- | --- | --- |
+| Correct | **6,169** | 6,159 |
+| Accuracy | **97.9%** | 97.8% |
+| Macro-F1 | 0.955 | 0.956 |
+| Rare-class F1 | 0.908 | 0.917 |
+
+The macro-F1 change is +0.001, with a 95% bootstrap interval of -0.007 to +0.009. The simple baseline is therefore
+still the better default. These numbers cover 4 of the 5 folds: the free Colab GPU was reclaimed before the last
+`final` run finished.
+
+![F1 per class, baseline against final](results/figures/per_class_f1.png)
+
+**What is left to fix.** The weakest class is None_of_the_Above (F1 0.72), which is a catch-all with no shape of its
+own. [`results/disagreements.csv`](results/disagreements.csv) lists the glitches where both models agree with each
+other but not with the label. Looking at the ten most confident, some are plain model errors (two clear blips called
+one Blip), while others have a doubtful label (a nearly empty image labelled Low_Frequency_Lines).
 
 Run the tests with `python -m pytest`; they need no GPU or download.
 

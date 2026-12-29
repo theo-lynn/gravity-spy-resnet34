@@ -1,0 +1,37 @@
+{
+ "parts": [
+  "oversample_sqrt",
+  "physical_shift",
+  "spec_mask",
+  "mixup"
+ ],
+ "config": {
+  "name": "final",
+  "drop_blank": true,
+  "weights": "none",
+  "sampler": "sqrt",
+  "focal_gamma": 0.0,
+  "shift": "physical",
+  "spec_mask": 0.15,
+  "mixup": 0.2,
+  "arch": "resnet34",
+  "epochs": 25,
+  "lr": 0.001,
+  "weight_decay": 0.05,
+  "label_smoothing": 0.1,
+  "batch": 64,
+  "pretrained": true
+ },
+ "val_macro_f1": {
+  "original": 0.9546109435948543,
+  "baseline": 0.9443331225525912,
+  "weight_sqrt": 0.9472314173599189,
+  "weight_balanced": 0.947911164572822,
+  "oversample_sqrt": 0.9606237081964016,
+  "oversample_balanced": 0.9533588113737772,
+  "focal": 0.9559720045281329,
+  "physical_shift": 0.9484045383410512,
+  "spec_mask": 0.9508364001132805,
+  "mixup": 0.9558915390019965
+ }
+}

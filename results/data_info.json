@@ -1,0 +1,66 @@
+{
+ "classes": [
+  "1080Lines",
+  "1400Ripples",
+  "Air_Compressor",
+  "Blip",
+  "Chirp",
+  "Extremely_Loud",
+  "Helix",
+  "Koi_Fish",
+  "Light_Modulation",
+  "Low_Frequency_Burst",
+  "Low_Frequency_Lines",
+  "No_Glitch",
+  "None_of_the_Above",
+  "Paired_Doves",
+  "Power_Line",
+  "Repeating_Blips",
+  "Scattered_Light",
+  "Scratchy",
+  "Tomte",
+  "Violin_Mode",
+  "Wandering_Line",
+  "Whistle"
+ ],
+ "splits": {
+  "train": {
+   "glitches": 5587,
+   "blank": 74,
+   "clean": 5513,
+   "overlap_earlier_split": 0,
+   "blank_per_class": {
+    "Blip": 2,
+    "Extremely_Loud": 53,
+    "Koi_Fish": 2,
+    "Low_Frequency_Burst": 2,
+    "No_Glitch": 7,
+    "None_of_the_Above": 2,
+    "Paired_Doves": 5,
+    "Whistle": 1
+   }
+  },
+  "val": {
+   "glitches": 1200,
+   "blank": 16,
+   "clean": 1093,
+   "overlap_earlier_split": 91,
+   "blank_per_class": {
+    "Extremely_Loud": 14,
+    "No_Glitch": 1,
+    "Paired_Doves": 1
+   }
+  },
+  "test": {
+   "glitches": 1180,
+   "blank": 16,
+   "clean": 1043,
+   "overlap_earlier_split": 120,
+   "blank_per_class": {
+    "Extremely_Loud": 13,
+    "No_Glitch": 1,
+    "Paired_Doves": 2
+   }
+  }
+ }
+}

@@ -188,6 +188,6 @@ def test_whole_suite_and_report(tmp_path, monkeypatch, capsys):
     assert "95% bootstrap interval" in text
     for cfg in screen:
         assert any(line.startswith(f"| {cfg.name} |") and "| 2 |" in line for line in text.splitlines())
-    assert (tmp_path / "label_suspects.csv").exists()
+    assert (tmp_path / "disagreements.csv").exists()
     assert {p.name for p in (tmp_path / "figures").iterdir()} == {"screen.png", "per_class_f1.png", "confusion.png"}
     assert json.loads((tmp_path / "final_config.json").read_text())["config"]["name"] == "final"

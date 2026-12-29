@@ -1,4 +1,4 @@
-"""Turn saved runs into results/summary.md, figures and a list of likely mislabelled glitches.
+"""Turn saved runs into results/summary.md, figures and a list of glitches where both models disagree with the label.
 
 python -m gravityspy.report --out results      (CPU only, needs no images)
 """
@@ -108,7 +108,7 @@ def plot_per_class(classes, n, f_a, f_b, path):
     ax.scatter(f_a[order[::-1]], rows, s=60, color=ORANGE, edgecolor="white", lw=1.5, label="baseline", zorder=2)
     ax.scatter(f_b[order[::-1]], rows, s=60, color=BLUE, edgecolor="white", lw=1.5, label="final", zorder=3)
     ax.set_yticks(rows, [f"{classes[i]} ({n[i]})" for i in order[::-1]])
-    ax.set_xlabel("F1, 5-fold cross-validation (number of glitches in brackets)")
+    ax.set_xlabel("F1, cross-validation (number of glitches in brackets)")
     ax.grid(axis="x", color=GRID, lw=0.8)
     ax.legend(frameon=False, loc="upper left", bbox_to_anchor=(0, 1.07), ncol=2)
     fig.savefig(path)
@@ -136,9 +136,11 @@ def cv_section(out, classes, fig_dir):
     """Pool the held-out folds: every glitch is predicted once by a model that never saw it."""
     folder = os.path.join(out, "cv")
     a, b = load_runs(folder, "baseline"), load_runs(folder, "final")
-    if len(a) < FOLDS or len(b) < FOLDS:
-        return [f"Cross-validation is not finished ({len(a)} and {len(b)} of {FOLDS} folds).\n"]
-    idx = np.concatenate([np.load(os.path.join(folder, f"fold{k}_idx.npy")) for k in range(FOLDS)])
+    folds = sorted({x["seed"] for x, _ in a} & {x["seed"] for x, _ in b})
+    if not folds:
+        return ["Cross-validation has not been run.\n"]
+    a, b = ([run for run in runs if run[0]["seed"] in folds] for runs in (a, b))
+    idx = np.concatenate([np.load(os.path.join(folder, f"fold{k}_idx.npy")) for k in folds])
     y = np.concatenate([x["held_out_y"] for _, x in a])
     la, lb = (np.concatenate([x["held_out_logp"] for _, x in r]) for r in (a, b))
     pa, pb = la.argmax(1), lb.argmax(1)
@@ -157,12 +159,14 @@ def cv_section(out, classes, fig_dir):
             raise ValueError("cross-validation folds do not match glitch_ids.npz")
         ids = d["ids"][idx]
     conf = np.exp(lb.max(1))
-    suspects = [i for i in np.argsort(-conf) if pb[i] != y[i] and pa[i] == pb[i]][:100]
-    with open(os.path.join(out, "label_suspects.csv"), "w", newline="") as f:
+    disagreements = [i for i in np.argsort(-conf) if pb[i] != y[i] and pa[i] == pb[i]][:100]
+    with open(os.path.join(out, "disagreements.csv"), "w", newline="") as f:
         w = csv.writer(f)
         w.writerow(["glitch_id", "dataset_label", "both_models_predict", "final_confidence"])
-        w.writerows([ids[i], classes[y[i]], classes[pb[i]], f"{conf[i]:.3f}"] for i in suspects)
-    return [md_table(["", "Correct", "Accuracy", "Macro-F1", "Rare-class F1"], rows), "",
+        w.writerows([ids[i], classes[y[i]], classes[pb[i]], f"{conf[i]:.3f}"] for i in disagreements)
+    done = f"{len(folds)} of {FOLDS} folds finished, so {len(y)} glitches are scored." if len(folds) < FOLDS else \
+        f"All {len(y)} usable glitches, each scored once by a model that never saw it."
+    return [done, "", md_table(["", "Correct", "Accuracy", "Macro-F1", "Rare-class F1"], rows), "",
             f"- Macro-F1 change: {mb['macro_f1'] - ma['macro_f1']:+.4f} (95% bootstrap interval {lo:+.4f} to {hi:+.4f}).",
             f"- Final fixes {only_b} glitches the baseline gets wrong and breaks {only_a} it gets right.", "",
             md_table(["Class", "Glitches", "Baseline F1", "Final F1", "Change"],
