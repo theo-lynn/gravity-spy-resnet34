@@ -1,6 +1,9 @@
 # Gravity Spy glitch classifier (ResNet-34)
 
 Classifies LIGO glitch spectrograms into 22 classes by fine-tuning an ImageNet-pretrained ResNet-34.
+
+**[Try the demo](https://theo-lynn.github.io/gravity-spy-resnet34/)**: browse glitches and see what the model said about each one.
+
 There are three original Colab notebooks, which differ only in how training starts or in the loss:
 
 | Notebook | Training |
@@ -195,8 +198,8 @@ Run the tests with `python -m pytest`; they need no GPU or download.
 
 ## Demo page
 
-[`docs/index.html`](docs/index.html) shows 118 glitches with their four spectrograms, the baseline's top five answers and
-the dataset's label. Download the repo and open the file in a browser; it needs no server. The predictions are the saved
+The [demo](https://theo-lynn.github.io/gravity-spy-resnet34/) shows 118 glitches with their four spectrograms, the baseline's top five answers and
+the dataset's label. It is also in [`docs/`](docs) and opens straight from disk. The predictions are the saved
 cross-validation ones, so nothing runs live. Over all 7,860 usable glitches the baseline got 7,686 right (97.8%, macro-F1
 0.955). `python -m gravityspy.demo` rebuilds the images and data.
 
