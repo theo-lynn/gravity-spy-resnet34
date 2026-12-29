@@ -1,0 +1,251 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Gravity Spy glitch classifier</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+* { box-sizing: border-box; }
+html { color-scheme: light; }
+body { margin: 0 auto; max-width: 1140px; padding: 24px 20px 48px; background: #fff; color: #111;
+       font: 16px/1.5 "Helvetica Neue", Helvetica, Arial, sans-serif; }
+h1 { font-size: 26px; line-height: 1.2; margin: 0 0 8px; }
+h2 { font-size: 19px; line-height: 1.3; margin: 0 0 8px; }
+p { margin: 0 0 10px; max-width: 72ch; }
+a { color: #0b3fa8; }
+button, input { font: inherit; }
+button { min-height: 40px; padding: 0 14px; border: 1px solid #767676; border-radius: 0; background: #f3f3f3; color: #111; cursor: pointer; }
+button:hover { background: #e6e6e6; }
+:focus-visible { outline: 3px solid #0b3fa8; outline-offset: 2px; }
+
+.controls { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 20px 0 14px; padding-top: 16px; border-top: 1px solid #111; }
+.controls label { display: flex; align-items: center; gap: 6px; min-height: 40px; margin-left: 8px; }
+.controls input { width: 18px; height: 18px; margin: 0; }
+#position { margin-left: auto; color: #555; }
+
+.plots { display: grid; grid-template-columns: 60px repeat(4, minmax(0, 1fr)); column-gap: 10px; }
+.plots figure { margin: 0; }
+.plots img { display: block; width: 100%; aspect-ratio: 563 / 473; background: #440154; }
+.plots figcaption { font-size: 14px; margin-bottom: 4px; }
+.yaxis { position: relative; margin: 25px -10px 0 0; font-size: 13px; color: #444; }
+.yaxis span { position: absolute; right: 0; transform: translateY(-50%); white-space: nowrap; }
+.yaxis span::after { content: ""; display: inline-block; width: 5px; margin-left: 4px; border-top: 1px solid #444; vertical-align: middle; }
+.yaxis.second { display: none; }
+.xaxis { display: flex; justify-content: space-between; margin-top: 3px; font-size: 13px; color: #444; }
+.meta { margin: 10px 0 20px; font-size: 14px; color: #444; max-width: none; }
+
+.answer { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 32px; margin-bottom: 36px; }
+.wrong { color: #b00020; }
+.bars { width: 100%; border-collapse: collapse; }
+.bars td { padding: 3px 0; vertical-align: middle; }
+.bars td:first-child { width: 11.5em; padding-right: 10px; }
+.bars td:last-child { width: 4em; text-align: right; font-variant-numeric: tabular-nums; }
+.bars i { display: block; height: 12px; min-width: 1px; background: #777; }
+.bars .true { font-weight: bold; }
+.bars .true i { background: #111; }
+.small { font-size: 14px; color: #444; }
+
+.types { width: 100%; border-collapse: collapse; }
+.types th { text-align: left; font-size: 14px; padding: 6px 12px 6px 0; border-bottom: 1px solid #111; }
+.types td { padding: 10px 12px 10px 0; border-bottom: 1px solid #ccc; vertical-align: top; }
+.types .num { text-align: right; width: 5.5em; padding-right: 20px; font-variant-numeric: tabular-nums; }
+.types .name { width: 19em; }
+.types .name span { display: block; font-size: 14px; line-height: 1.4; color: #444; }
+.thumbs { display: flex; flex-wrap: wrap; gap: 6px; }
+.thumbs a { display: block; width: 76px; border-bottom: 4px solid transparent; }
+.thumbs a.miss { border-color: #d0021b; }
+.thumbs a[aria-current] { outline: 3px solid #111; }
+.thumbs img { display: block; width: 100%; aspect-ratio: 563 / 473; background: #440154; }
+.about { margin-top: 36px; }
+
+@media (max-width: 760px) {
+  body { padding: 16px 16px 40px; }
+  .plots { grid-template-columns: 60px repeat(2, minmax(0, 1fr)); row-gap: 14px; }
+  .yaxis.second { display: block; }
+  .answer { grid-template-columns: minmax(0, 1fr); gap: 16px; }
+  #position { margin-left: 0; width: 100%; }
+  .types thead { display: none; }
+  .types tr { display: block; padding: 12px 0; border-bottom: 1px solid #ccc; }
+  .types td, .types .name, .types .num { display: block; width: auto; padding: 0 0 4px; border: 0; text-align: left; }
+  .types .num::before { content: attr(data-label) ": "; }
+  .types .num { display: inline-block; margin-right: 16px; font-size: 14px; }
+  .thumbs a { width: 66px; }
+}
+</style>
+</head>
+<body>
+
+<h1>Gravity Spy glitch classifier</h1>
+<p>LIGO’s gravitational-wave detectors pick up short bursts of noise called glitches. This model sorts them into
+22 types from four spectrograms of the same moment. It got <span id="score"></span> right when tested on glitches it
+had not been trained on.</p>
+<p><a href="https://github.com/theo-lynn/gravity-spy-resnet34">Code, method and full results on GitHub</a></p>
+
+<main>
+<div class="controls">
+  <button type="button" id="prev">Previous</button>
+  <button type="button" id="next">Next</button>
+  <button type="button" id="random">Random</button>
+  <label><input type="checkbox" id="misses"> Mistakes only</label>
+  <span id="position"></span>
+</div>
+
+<div class="plots" id="plots"></div>
+<p class="meta" id="meta"></p>
+
+<div class="answer" aria-live="polite">
+  <div>
+    <h2 id="verdict"></h2>
+    <p id="labelline"></p>
+    <p class="small" id="describe"></p>
+  </div>
+  <div>
+    <h2>Model’s top five</h2>
+    <table class="bars"><tbody id="bars"></tbody></table>
+  </div>
+</div>
+
+<h2>All 22 types</h2>
+<p>Pick any example to open it above. A red underline means the model got it wrong. F1 combines how many of a type
+were found with how often that answer was right; 1 is perfect.</p>
+<table class="types">
+  <thead><tr><th>Type</th><th class="num">Glitches</th><th class="num">F1</th><th>Examples</th></tr></thead>
+  <tbody id="types"></tbody>
+</table>
+</main>
+
+<div class="about">
+<h2>About this page</h2>
+<p>The predictions were saved from 5-fold cross-validation, so each one comes from a model that never saw that glitch
+in training. Nothing is computed in your browser. The model is a ResNet-34 pretrained on ImageNet and fine-tuned on the
+four spectrograms together, in greyscale.</p>
+<p>The examples are four random glitches of each type plus 30 random mistakes, so mistakes are far more common here than
+in the full results. The model was trained with label smoothing, which keeps even its surest answers near 90%.</p>
+<p>Labels and images are from the Gravity Spy dataset by Bahaadini et al.
+(<a href="https://doi.org/10.5281/zenodo.1476156">Zenodo</a>, CC BY 4.0), using the
+<a href="https://www.kaggle.com/datasets/tentotheminus9/gravity-spy-gravitational-waves">Kaggle copy</a>. Images were
+cropped and compressed. That copy has no axis labels, so the frequency scale was worked out from glitches with known
+frequencies.</p>
+</div>
+
+<script src="data.js"></script>
+<script>
+const DESCRIPTIONS = {
+  "1080Lines": "A string of dots near 1080 Hz.",
+  "1400Ripples": "Short wavy marks around 1400 Hz.",
+  "Air Compressor": "A thick bar near 50 Hz, from compressor motors on site.",
+  "Blip": "A very short teardrop. The cause is unknown.",
+  "Chirp": "The upward sweep expected from merging black holes.",
+  "Extremely Loud": "A major disturbance that fills much of the image.",
+  "Helix": "A tight stack of loops.",
+  "Koi Fish": "Like a loud blip with a wide base and fins.",
+  "Light Modulation": "A cluster of bright spikes over a low-frequency band.",
+  "Low Frequency Burst": "A hump at the very bottom of the image.",
+  "Low Frequency Lines": "Flat lines near the bottom of the image.",
+  "No Glitch": "Background noise only.",
+  "None of the Above": "Does not fit any other type.",
+  "Paired Doves": "Alternating rising and falling sweeps at low frequency.",
+  "Power Line": "A short mark at 60 Hz, the US mains frequency.",
+  "Repeating Blips": "Several blips at regular intervals.",
+  "Scattered Light": "Low arches, from stray light reflecting off moving surfaces.",
+  "Scratchy": "A wide band of fine, wavy marks.",
+  "Tomte": "A short, wide-based triangle at low frequency.",
+  "Violin Mode": "Marks near 500 Hz and its multiples, where the mirror suspension fibres ring.",
+  "Wandering Line": "A long line that drifts in frequency.",
+  "Whistle": "A V, U or W shaped sweep, usually at high frequency."
+};
+const WINDOWS = ["0.5", "1.0", "2.0", "4.0"];
+const SITES = { H1: "Hanford, Washington", L1: "Livingston, Louisiana" };
+const FMIN = 10, FMAX = 2048;
+const $ = id => document.getElementById(id);
+const all = DATA.glitches, names = DATA.classes.map(c => c.name);
+const missed = g => g.top[0][0] !== g.label;
+const src = (g, w) => `img/${g.id}_${w}.webp`;
+const key = g => g.id.slice(3);
+const shown = () => $("misses").checked ? all.filter(missed) : all;
+let current = all[0];
+
+$("score").textContent = `${DATA.correct.toLocaleString("en-US")} of ${DATA.total.toLocaleString("en-US")} (${(100 * DATA.correct / DATA.total).toFixed(1)}%)`;
+
+const ticks = [20, 50, 100, 200, 500, 1000, 2000].map(f => {
+  const top = 100 * (1 - Math.log(f / FMIN) / Math.log(FMAX / FMIN));
+  return `<span style="top:${top.toFixed(1)}%">${f}${f === 2000 ? " Hz" : ""}</span>`;
+}).join("");
+$("plots").innerHTML = WINDOWS.map((w, i) => {
+  const half = Number(w) / 2;
+  const axis = i % 2 ? "" : `<div class="yaxis${i ? " second" : ""}" aria-hidden="true">${ticks}</div>`;
+  return `${axis}<figure><figcaption>${Number(w)} s window</figcaption><img id="img${i}" alt="">
+    <div class="xaxis" aria-hidden="true"><span>−${half}</span><span>0</span><span>${half} s</span></div></figure>`;
+}).join("");
+
+function fitAxes() {
+  const height = $("img0").clientHeight + "px";
+  document.querySelectorAll(".yaxis").forEach(a => { a.style.height = height; });
+}
+
+function drawTypes() {
+  const visible = new Set(shown());
+  $("types").innerHTML = DATA.classes.map((c, k) => {
+    const thumbs = all.filter(g => g.label === k && visible.has(g)).map(g =>
+      `<a href="#${key(g)}" class="${missed(g) ? "miss" : ""}"><img loading="lazy" src="${src(g, "1.0")}" alt="${c.name}${missed(g) ? `, model said ${names[g.top[0][0]]}` : ""}"></a>`).join("");
+    return `<tr><td class="name">${c.name}<span>${DESCRIPTIONS[c.name]}</span></td>
+      <td class="num" data-label="Glitches">${c.n.toLocaleString("en-US")}</td><td class="num" data-label="F1">${c.f1.toFixed(3)}</td>
+      <td><div class="thumbs">${thumbs || `<span class="small">No mistakes among these examples</span>`}</div></td></tr>`;
+  }).join("");
+}
+
+function show(g) {
+  current = g;
+  const label = names[g.label], guess = names[g.top[0][0]], list = shown();
+  WINDOWS.forEach((w, i) => {
+    $("img" + i).src = src(g, w);
+    $("img" + i).alt = `Spectrogram of a ${label} glitch, ${Number(w)} second window`;
+  });
+  $("meta").textContent = `${SITES[g.id.slice(0, 2)]}, ${g.utc} UTC. Peak frequency ${g.hz} Hz, signal-to-noise ratio ${g.snr}. Gravity Spy ID ${key(g)}.`;
+  $("verdict").textContent = `Model: ${guess}`;
+  $("labelline").textContent = missed(g) ? `Wrong. The dataset label is ${label}.` : `Correct. The dataset label is also ${label}.`;
+  $("labelline").className = missed(g) ? "wrong" : "";
+  $("describe").textContent = `${label}: ${DESCRIPTIONS[label]}`;
+  $("bars").innerHTML = g.top.map(([c, p]) =>
+    `<tr class="${c === g.label ? "true" : ""}"><td>${names[c]}</td><td><i style="width:${(100 * p).toFixed(1)}%"></i></td><td>${(100 * p).toFixed(1)}%</td></tr>`).join("");
+  $("position").textContent = `${list.indexOf(g) + 1} of ${list.length} examples`;
+  document.querySelectorAll(".thumbs a").forEach(a => {
+    if (a.hash === "#" + key(g)) a.setAttribute("aria-current", "true"); else a.removeAttribute("aria-current");
+  });
+}
+
+function go(g) {
+  try { history.replaceState(null, "", "#" + key(g)); } catch { /* not allowed in some embedded previews */ }
+  show(g);
+}
+function step(by) {
+  const list = shown();
+  go(list[(list.indexOf(current) + by + list.length) % list.length]);
+}
+
+$("prev").onclick = () => step(-1);
+$("next").onclick = () => step(1);
+$("random").onclick = () => { const rest = shown().filter(g => g !== current); go(rest[Math.floor(Math.random() * rest.length)]); };
+$("misses").onchange = () => { drawTypes(); go(shown().includes(current) ? current : shown()[0]); };
+$("types").onclick = e => {
+  const a = e.target.closest("a");
+  if (!a) return;
+  e.preventDefault();
+  go(all.find(g => "#" + key(g) === a.hash));
+  document.querySelector(".controls").scrollIntoView();
+};
+document.onkeydown = e => {
+  if (e.altKey || e.ctrlKey || e.metaKey || e.target.tagName === "INPUT") return;
+  if (e.key === "ArrowLeft") step(-1);
+  if (e.key === "ArrowRight") step(1);
+};
+const fromHash = () => all.find(g => "#" + key(g) === location.hash);
+onhashchange = () => { const g = fromHash(); if (g) show(g); };
+onresize = fitAxes;
+
+drawTypes();
+show(fromHash() || all.find(g => names[g.label] === "Scattered Light" && !missed(g)));
+fitAxes();
+</script>
+</body>
+</html>

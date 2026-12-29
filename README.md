@@ -193,6 +193,13 @@ one Blip), while others have a doubtful label (a nearly empty image labelled Low
 
 Run the tests with `python -m pytest`; they need no GPU or download.
 
+## Demo page
+
+[`docs/index.html`](docs/index.html) shows 118 glitches with their four spectrograms, the baseline's top five answers and
+the dataset's label. Download the repo and open the file in a browser; it needs no server. The predictions are the saved
+cross-validation ones, so nothing runs live. Over all 7,860 usable glitches the baseline got 7,686 right (97.8%, macro-F1
+0.955). `python -m gravityspy.demo` rebuilds the images and data.
+
 ## Trained model
 
 The warm-up model weights (`resnet34_gravityspy_warmup.pt`, 85 MB) are kept locally in `models/`, not in this

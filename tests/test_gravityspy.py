@@ -1,6 +1,7 @@
 """Fast CPU checks on synthetic data: no download, no pretrained weights."""
 import json
 from dataclasses import replace
+from pathlib import Path
 
 import numpy as np
 import pytest
@@ -191,3 +192,15 @@ def test_whole_suite_and_report(tmp_path, monkeypatch, capsys):
     assert (tmp_path / "disagreements.csv").exists()
     assert {p.name for p in (tmp_path / "figures").iterdir()} == {"screen.png", "per_class_f1.png", "confusion.png"}
     assert json.loads((tmp_path / "final_config.json").read_text())["config"]["name"] == "final"
+
+
+def test_demo_page_data():
+    docs = Path(__file__).parent.parent / "docs"
+    page = json.loads((docs / "data.js").read_text().removeprefix("const DATA = ").rstrip().rstrip(";"))
+    assert sum(c["n"] for c in page["classes"]) == page["total"]
+    text = (docs / "index.html").read_text(encoding="utf-8")
+    for c in page["classes"]:
+        assert f'"{c["name"]}": ' in text                      # every type has a description
+    for g in page["glitches"]:
+        assert [p for _, p in g["top"]] == sorted((p for _, p in g["top"]), reverse=True)
+        assert all((docs / "img" / f"{g['id']}_{w}.webp").exists() for w in ("0.5", "1.0", "2.0", "4.0"))
